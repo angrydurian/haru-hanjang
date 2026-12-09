@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>하루 한 장 2027</title>
+<meta name="description" content="매일 사진 한 장과 제목을 남기고 월별·일별로 돌아보는 사진 일기">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11141b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="하루 한 장">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a contact sheet. Month = 7-column grid of square frames; Day = one print with its caption. */
+:root {
+  --bg: #f3f4f6;
+  --paper: #ffffff;
+  --ink: #1b2130;
+  --muted: #6b7284;
+  --line: #dde0e7;
+  --accent: #2f4fc4;
+  --accent-ink: #ffffff;
+  --frame: #e7e9ef;
+  --danger: #c0392b;
+  --sun: #c0392b;
+  --sat: #2f4fc4;
+  --display: "Gowun Batang", "Apple SD Gothic Neo", "Noto Serif KR", serif;
+  --body: "Gowun Dodum", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --paper: #1a1e28; --ink: #e9ebf1; --muted: #9298a8; --line: #2b303d;
+    --accent: #7d97f2; --accent-ink: #0f1320; --frame: #232836; --danger: #ef7d6f; --sun: #ef7d6f; --sat: #8ea6f5;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --paper: #1a1e28; --ink: #e9ebf1; --muted: #9298a8; --line: #2b303d;
+  --accent: #7d97f2; --accent-ink: #0f1320; --frame: #232836; --danger: #ef7d6f; --sun: #ef7d6f; --sat: #8ea6f5;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: light; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+img { max-width: 100%; }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.55;
+  -webkit-tap-highlight-color: transparent; word-break: keep-all;
+}
+.wrap {
+  max-width: 760px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--display); font-weight: 700; font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+h1 small { font-family: var(--mono); font-size: .8rem; color: var(--muted); font-weight: 500; margin-left: 6px; letter-spacing: .04em; }
+.count { font-family: var(--mono); font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.notice { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--muted); font-size: .92rem; }
+.notice[data-kind="error"] { color: var(--danger); }
+
+.tabs { display: flex; gap: 4px; background: var(--frame); padding: 4px; border-radius: 999px; width: fit-content; }
+.tabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .95rem; padding: 7px 18px; border-radius: 999px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nav h2 { font-family: var(--display); font-size: 1.35rem; margin: 0; text-align: center; flex: 1; font-variant-numeric: tabular-nums; }
+.nav h2 .sub { display: block; font-family: var(--body); font-size: .85rem; color: var(--muted); font-weight: 400; }
+.icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: 1.2rem; cursor: pointer; display: grid; place-items: center; flex: none; }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+button:focus-visible, input:focus-visible, .cell:focus-visible, label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Month grid */
+.weekdays, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.weekdays div { text-align: center; font-size: .78rem; color: var(--muted); padding-bottom: 2px; }
+.weekdays div:first-child { color: var(--sun); }
+.weekdays div:last-child { color: var(--sat); }
+.cell {
+  position: relative; aspect-ratio: 1; max-width: 100%; border-radius: 6px; background: var(--frame); border: 0; padding: 0;
+  overflow: hidden; cursor: pointer; color: var(--ink); font: inherit;
+}
+.cell.blank { background: transparent; cursor: default; }
+.cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cell .d { position: absolute; top: 4px; left: 6px; font-family: var(--mono); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.cell.has .d { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+.cell.sun:not(.has) .d { color: var(--sun); }
+.cell.sat:not(.has) .d { color: var(--sat); }
+.cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cell.today.has { box-shadow: 0 0 0 2px var(--accent); }
+.cell:not(.blank):not(.has):hover { background: var(--line); }
+
+/* Month list of captions */
+.list { display: flex; flex-direction: column; gap: 2px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.list:empty { display: none; }
+.row { display: grid; grid-template-columns: 52px 56px minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px; border-radius: 8px; border: 0; background: transparent; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.row:hover { background: var(--frame); }
+.row img { width: 52px; height: 52px; object-fit: cover; border-radius: 4px; display: block; }
+.row .rd { font-family: var(--mono); font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row .rt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .rt.none { color: var(--muted); }
+
+/* Day view */
+.print { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 12px 12px 18px; box-shadow: 0 6px 20px rgba(20,25,40,.08); display: flex; flex-direction: column; gap: 14px; }
+.photo { position: relative; width: 100%; aspect-ratio: 4 / 5; max-width: 100%; background: var(--frame); border-radius: 2px; overflow: hidden; display: grid; place-items: center; }
+.photo img { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+.photo .empty { text-align: center; color: var(--muted); padding: 24px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.caption { font-family: var(--display); font-size: 1.3rem; text-align: center; text-wrap: balance; margin: 0; overflow-wrap: anywhere; }
+.caption:empty { display: none; }
+.caption.none { color: var(--muted); font-size: 1rem; font-family: var(--body); }
+.editor { display: flex; flex-direction: column; gap: 10px; }
+.editor label.lab { font-size: .82rem; color: var(--muted); letter-spacing: .02em; }
+.editor input[type="text"] { width: 100%; font: inherit; font-size: 16px; padding: 11px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: .95rem; cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.grow { flex: 1; }
+.confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .92rem; color: var(--danger); }
+.status { font-size: .88rem; color: var(--muted); min-height: 1.3em; }
+.status[data-kind="error"] { color: var(--danger); }
+.map { width: 100%; height: min(62vh, 420px); border-radius: 12px; border: 1px solid var(--line); background: var(--frame); z-index: 0; }
+.map.small { height: 240px; }
+.map-off { display: grid; place-items: center; color: var(--muted); font-size: .9rem; text-align: center; padding: 16px; }
+.seg { display: flex; gap: 4px; background: var(--frame); padding: 4px; border-radius: 10px; }
+.seg button { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .9rem; padding: 8px 4px; border-radius: 7px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.move { display: flex; flex-direction: column; gap: 14px; }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stat { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.stat b { display: block; font-family: var(--mono); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.stat span { font-size: .8rem; color: var(--muted); }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.panel h3 { margin: 0; font-family: var(--display); font-size: 1rem; }
+.panel p { margin: 0; font-size: .85rem; color: var(--muted); }
+.panel ol, .panel ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: .92rem; }
+.panel li span { color: var(--muted); font-family: var(--mono); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.ai-tag { display: inline-block; font-family: var(--mono); font-size: .7rem; letter-spacing: .06em; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 2px; }
+.loc { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: .92rem; }
+.loc .v { font-family: var(--mono); font-size: .85rem; }
+.where { text-align: center; color: var(--muted); font-size: .88rem; margin: -6px 0 0; }
+.where:empty { display: none; }
+.pin { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font: 600 12px/1 var(--mono); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.leaflet-popup-content img { width: 140px; height: 140px; object-fit: cover; border-radius: 4px; display: block; margin-bottom: 4px; }
+.backup { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 18px; margin-top: 6px; }
+.backup h3 { margin: 0; font-family: var(--display); font-size: 1rem; }
+.backup p { margin: 0; font-size: .88rem; color: var(--muted); }
+footer.credit { font-size: .8rem; color: var(--muted); text-align: center; padding-top: 8px; }
+footer.credit a { color: inherit; }
+.hint { font-size: .85rem; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .cell img, .row img, .photo img { animation: dev .4s ease-out; }
+  @keyframes dev { from { filter: brightness(1.6) saturate(.2); } to { filter: none; } }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <h1>하루 한 장<small id="yearLabel">2027</small></h1>
+    <span class="count" id="count"></span>
+  </header>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <div class="tabs" role="tablist">
+    <button id="tabMonth" role="tab" aria-selected="true">월별</button>
+    <button id="tabDay" role="tab" aria-selected="false">일별</button>
+    <button id="tabMove" role="tab" aria-selected="false">이동</button>
+  </div>
+
+  <section id="monthView">
+    <div class="nav">
+      <button class="icon-btn" id="mPrev" aria-label="이전 달">‹</button>
+      <h2 id="mTitle"></h2>
+      <button class="icon-btn" id="mNext" aria-label="다음 달">›</button>
+    </div>
+    <div style="height:12px"></div>
+    <div class="weekdays"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+    <div style="height:4px"></div>
+    <div class="grid" id="grid"></div>
+    <p class="hint" id="mHint">날짜를 누르면 그날의 사진과 제목을 넣을 수 있어요.</p>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section id="moveView" class="move" hidden>
+    <div class="seg" id="periodSeg">
+      <button data-p="7" aria-pressed="true">1주</button>
+      <button data-p="14" aria-pressed="false">2주</button>
+      <button data-p="30" aria-pressed="false">1달</button>
+      <button data-p="0" aria-pressed="false">전체</button>
+    </div>
+    <div class="nav">
+      <button class="icon-btn" id="pPrev" aria-label="이전 기간">‹</button>
+      <h2 id="pTitle"></h2>
+      <button class="icon-btn" id="pNext" aria-label="다음 기간">›</button>
+    </div>
+    <div class="map" id="moveMap"></div>
+    <div class="stats">
+      <div class="stat"><b id="sPlaces">0</b><span>위치를 남긴 날</span></div>
+      <div class="stat"><b id="sDist">0 km</b><span>이동 거리 (직선 합)</span></div>
+      <div class="stat"><b id="sMax">-</b><span>가장 긴 이동</span></div>
+      <div class="stat"><b id="sClusters">0곳</b><span>자주 머문 곳</span></div>
+    </div>
+    <div class="panel">
+      <h3>자주 머문 곳<span class="ai-tag">ML · DBSCAN</span></h3>
+      <p>위치들 사이의 거리를 계산해서, 반경 <b id="epsLabel">1</b>km 안에 <b id="minLabel">2</b>번 이상 모인 곳을 하나의 장소로 묶어요. 묶이지 않은 곳은 한 번만 들른 곳이에요.</p>
+      <ul id="clusterList"></ul>
+    </div>
+    <div class="panel">
+      <h3>날짜별 이동</h3>
+      <ol id="stepList"></ol>
+    </div>
+  </section>
+
+
+
+  <section id="dayView" hidden>
+    <div class="nav">
+      <button class="icon-btn" id="dPrev" aria-label="전날">‹</button>
+      <h2 id="dTitle"></h2>
+      <button class="icon-btn" id="dNext" aria-label="다음날">›</button>
+    </div>
+    <div style="height:12px"></div>
+    <div class="print">
+      <div class="photo" id="photo"></div>
+      <p class="caption" id="caption"></p>
+      <p class="where" id="where"></p>
+      <div class="editor" id="editor">
+        <label class="lab" for="titleInput">오늘의 제목</label>
+        <input type="text" id="titleInput" maxlength="60" placeholder="예: 새해 첫 일출" autocomplete="off">
+        <label class="lab" for="placeInput">장소 이름 (선택)</label>
+        <input type="text" id="placeInput" maxlength="40" placeholder="예: 정동진 해변" autocomplete="off">
+        <div class="loc"><span class="lab">위치</span><span class="v" id="locText">없음</span></div>
+        <div class="actions">
+          <button class="btn" id="locHere">현재 위치</button>
+          <button class="btn" id="locPick">지도에서 고르기</button>
+          <button class="btn" id="locClear" hidden>위치 지우기</button>
+        </div>
+        <div class="map small" id="pickMap" hidden></div>
+        <div class="actions">
+          <label class="btn" id="pickBtn">
+            <input type="file" id="fileInput" accept="image/*">
+            <span id="pickLabel">사진 선택</span>
+          </label>
+          <span class="grow"></span>
+          <button class="btn danger" id="delBtn" hidden>삭제</button>
+          <button class="btn primary" id="saveBtn" disabled>저장</button>
+        </div>
+        <div class="confirm" id="confirm" hidden>
+          <span>이 날의 사진과 제목을 지울까요?</span>
+          <button class="btn danger" id="confirmYes">지우기</button>
+          <button class="btn" id="confirmNo">취소</button>
+        </div>
+        <div class="status" id="status" role="status"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="backup" id="backupBox">
+    <h3>백업</h3>
+    <p>사진은 이 기기의 브라우저 안에만 저장돼요. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업 파일을 저장해 두세요.</p>
+    <div class="actions">
+      <button class="btn" id="exportBtn">백업 파일 저장</button>
+      <label class="btn">
+        <input type="file" id="importInput" accept="application/json,.json">
+        <span>백업 불러오기</span>
+      </label>
+    </div>
+    <div class="status" id="backupStatus" role="status"></div>
+  </section>
+
+  <footer class="credit">하루 한 장 · AI(Claude)와 함께 만든 사진 일기 · <span id="storageInfo"></span></footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const WD = ["일", "월", "화", "수", "목", "금", "토"];
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  let pickMap = null, pickMarker = null, moveMap = null, moveLayer = null;
+  const fmtLL = (a, b) => `${a.toFixed(4)}, ${b.toFixed(4)}`;
+  const fmtKm = (k) => k < 1 ? `${Math.round(k * 1000)} m` : `${k < 10 ? k.toFixed(1) : Math.round(k)} km`;
+  const DBSCAN_EPS_KM = 1.0, DBSCAN_MIN_PTS = 2;
+
+  const state = {
+    view: "month",
+    month: new Date(today.getFullYear(), today.getMonth(), 1),
+    day: new Date(today),
+    entries: {},          // "YYYY-MM-DD" -> {title, url, assetId}
+    store: null,
+    pendingLoc: undefined,   // undefined = unchanged, null = cleared, {lat,lng}
+    movePeriod: 7, moveEnd: new Date(today),
+    pendingFile: null, pendingUrl: null,
+    saving: false,
+  };
+  try {
+    const v = localStorage.getItem("hhj.view");
+    if (v === "day" || v === "month" || v === "move") state.view = v;
+  } catch (e) {}
+
+  function notice(text, kind) {
+    const n = $("notice");
+    n.hidden = !text; n.textContent = text || ""; n.dataset.kind = kind || "";
+  }
+
+  /* ---------- Month ---------- */
+  function renderMonth() {
+    const m = state.month, y = m.getFullYear(), mo = m.getMonth();
+    $("mTitle").innerHTML = `${y}년 ${mo + 1}월`;
+    $("yearLabel").textContent = y;
+    const grid = $("grid"); grid.innerHTML = "";
+    const first = new Date(y, mo, 1).getDay();
+    const days = new Date(y, mo + 1, 0).getDate();
+    for (let i = 0; i < first; i++) {
+      const b = document.createElement("div"); b.className = "cell blank"; grid.appendChild(b);
+    }
+    let filled = 0;
+    const list = $("list"); list.innerHTML = "";
+    for (let d = 1; d <= days; d++) {
+      const date = new Date(y, mo, d), k = key(date), e = state.entries[k];
+      const c = document.createElement("button");
+      c.className = "cell";
+      const dow = date.getDay();
+      if (dow === 0) c.classList.add("sun");
+      if (dow === 6) c.classList.add("sat");
+      if (+date === +today) c.classList.add("today");
+      c.setAttribute("aria-label", `${mo + 1}월 ${d}일${e && e.title ? " " + e.title : ""}`);
+      if (e && e.url) {
+        c.classList.add("has"); filled++;
+        const img = document.createElement("img"); img.src = e.url; img.alt = ""; img.loading = "lazy";
+        c.appendChild(img);
+        const r = document.createElement("button"); r.className = "row";
+        const ri = document.createElement("img"); ri.src = e.url; ri.alt = ""; ri.loading = "lazy";
+        const rd = document.createElement("span"); rd.className = "rd"; rd.textContent = `${pad(mo + 1)}.${pad(d)} ${WD[dow]}`;
+        const rt = document.createElement("span"); rt.className = "rt" + (e.title ? "" : " none"); rt.textContent = e.title || "제목 없음";
+        r.append(ri, rd, rt);
+        r.onclick = () => openDay(date);
+        list.appendChild(r);
+      }
+      const num = document.createElement("span"); num.className = "d"; num.textContent = d;
+      c.appendChild(num);
+      c.onclick = () => openDay(date);
+      grid.appendChild(c);
+    }
+    $("mHint").hidden = filled > 0;
+  }
+
+  /* ---------- Day ---------- */
+  function clearPending() {
+    if (state.pendingUrl) URL.revokeObjectURL(state.pendingUrl);
+    state.pendingFile = null; state.pendingUrl = null; state.pendingLoc = undefined;
+    if (pickMap) { $("pickMap").hidden = true; }
+    $("fileInput").value = "";
+  }
+
+  function renderDay() {
+    const d = state.day, k = key(d), e = state.entries[k];
+    $("dTitle").innerHTML = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일<span class="sub">${WD[d.getDay()]}요일${+d === +today ? " · 오늘" : ""}</span>`;
+    const photo = $("photo"); photo.innerHTML = "";
+    const src = state.pendingUrl || (e && e.url);
+    if (src) {
+      const img = document.createElement("img"); img.src = src; img.alt = (e && e.title) || "이날의 사진";
+      photo.appendChild(img);
+    } else {
+      const em = document.createElement("div"); em.className = "empty";
+      em.innerHTML = `<div>아직 이날의 사진이 없어요.</div><div>아래 <b>사진 선택</b>으로 한 장을 골라 주세요.</div>`;
+      photo.appendChild(em);
+    }
+    const cap = $("caption");
+    cap.textContent = e && e.title ? e.title : (e ? "제목 없음" : "");
+    cap.className = "caption" + (e && e.title ? "" : " none");
+    const input = $("titleInput");
+    if (document.activeElement !== input) input.value = (e && e.title) || "";
+    const pin = $("placeInput");
+    if (document.activeElement !== pin) pin.value = (e && e.place) || "";
+    $("where").textContent = e ? [e.place, e.lat != null ? fmtLL(e.lat, e.lng) : ""].filter(Boolean).join(" · ") : "";
+    renderLoc();
+    $("pickLabel").textContent = src ? "사진 바꾸기" : "사진 선택";
+    $("delBtn").hidden = !e;
+    $("confirm").hidden = true;
+    updateSave();
+  }
+
+  function updateSave() {
+    const e = state.entries[key(state.day)];
+    const t = $("titleInput").value.trim();
+    const p = $("placeInput").value.trim();
+    const changed = !!state.pendingFile || state.pendingLoc !== undefined || (e ? (t !== (e.title || "") || p !== (e.place || "")) : false);
+    const hasPhoto = !!state.pendingFile || !!(e && e.url);
+    $("saveBtn").disabled = state.saving || !state.store || !changed || !hasPhoto;
+  }
+
+  function status(text, kind) { const s = $("status"); s.textContent = text || ""; s.dataset.kind = kind || ""; }
+
+  function openDay(date) {
+    clearPending(); status("");
+    state.day = new Date(date);
+    state.month = new Date(date.getFullYear(), date.getMonth(), 1);
+    $("titleInput").value = "";
+    setView("day");
+    $("titleInput").blur();
+    renderDay();
+  }
+
+  function setView(v) {
+    state.view = v;
+    try { localStorage.setItem("hhj.view", v); } catch (e) {}
+    $("monthView").hidden = v !== "month";
+    $("dayView").hidden = v !== "day";
+    $("moveView").hidden = v !== "move";
+    $("backupBox").hidden = v !== "month";
+    $("tabMonth").setAttribute("aria-selected", v === "month");
+    $("tabDay").setAttribute("aria-selected", v === "day");
+    $("tabMove").setAttribute("aria-selected", v === "move");
+    if (v === "month") renderMonth(); else if (v === "day") renderDay(); else renderMove();
+    window.scrollTo(0, 0);
+  }
+
+  function renderCount() {
+    const y = state.month.getFullYear();
+    const n = Object.keys(state.entries).filter((k) => k.startsWith(y + "-") && state.entries[k].url).length;
+    const total = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365;
+    $("count").textContent = `${y}년 ${n} / ${total}장`;
+  }
+  function renderAll() { renderCount(); if (state.view === "month") renderMonth(); else if (state.view === "day") renderDay(); else renderMove(); }
+
+  /* ---------- Image resize ---------- */
+  function loadImage(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => res({ img, url });
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("이 사진 형식을 열 수 없어요. JPG나 PNG로 다시 골라 주세요.")); };
+      img.src = url;
+    });
+  }
+  async function shrink(file) {
+    const { img, url } = await loadImage(file);
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    cv.getContext("2d").drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.84));
+    if (!blob) throw new Error("사진을 줄이는 중에 문제가 생겼어요. 다른 사진으로 해 주세요.");
+    return blob;
+  }
+
+  /* ---------- IndexedDB ---------- */
+  const DB_NAME = "haru-hanjang", STORE = "days";
+  function openStore() {
+    return new Promise((res, rej) => {
+      if (!("indexedDB" in window)) return rej(new Error("이 브라우저는 저장 기능을 지원하지 않아요."));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => { req.result.createObjectStore(STORE, { keyPath: "date" }); };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error || new Error("저장소를 열 수 없어요. 개인정보 보호(비공개) 모드라면 일반 모드로 열어 주세요."));
+    });
+  }
+  function tx(mode, fn) {
+    return new Promise((res, rej) => {
+      const t = state.store.transaction(STORE, mode);
+      const s = t.objectStore(STORE);
+      let out;
+      Promise.resolve(fn(s)).then((v) => { out = v; });
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error("저장하지 못했어요."));
+    });
+  }
+  const putRec = (rec) => tx("readwrite", (s) => { s.put(rec); });
+  const delRec = (k) => tx("readwrite", (s) => { s.delete(k); });
+  const allRecs = () => tx("readonly", (s) => new Promise((r) => { const q = s.getAll(); q.onsuccess = () => r(q.result || []); }));
+
+  function setEntry(rec) {
+    const old = state.entries[rec.date];
+    if (old && old.url && old.blob !== rec.blob) URL.revokeObjectURL(old.url);
+    state.entries[rec.date] = { ...rec, url: old && old.blob === rec.blob ? old.url : URL.createObjectURL(rec.blob) };
+  }
+
+  /* ---------- Save / delete ---------- */
+  async function save() {
+    if (!state.store) return;
+    const k = key(state.day), prev = state.entries[k];
+    const title = $("titleInput").value.trim();
+    state.saving = true; updateSave();
+    try {
+      let blob = prev && prev.blob;
+      if (state.pendingFile) { status("사진을 줄이는 중…"); blob = await shrink(state.pendingFile); }
+      const loc = effLoc();
+      const rec = { date: k, title, place: $("placeInput").value.trim(), blob, updatedAt: Date.now(),
+        lat: loc ? loc.lat : null, lng: loc ? loc.lng : null };
+      await putRec(rec);
+      setEntry(rec);
+      clearPending();
+      status("저장했어요.");
+      renderAll();
+      askPersist();
+    } catch (e) {
+      status(errText(e), "error");
+    } finally {
+      state.saving = false; updateSave();
+    }
+  }
+
+  async function remove() {
+    const k = key(state.day), prev = state.entries[k];
+    if (!prev || !state.store) return;
+    $("confirm").hidden = true;
+    try {
+      await delRec(k);
+      if (prev.url) URL.revokeObjectURL(prev.url);
+      delete state.entries[k];
+      clearPending();
+      status("지웠어요.");
+      renderAll();
+    } catch (e) { status(errText(e), "error"); }
+  }
+
+  /* ---------- Backup ---------- */
+  const blobToDataUrl = (b) => new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => j(fr.error); fr.readAsDataURL(b); });
+  async function dataUrlToBlob(u) { return (await fetch(u)).blob(); }
+  function bstatus(t, kind) { const s = $("backupStatus"); s.textContent = t || ""; s.dataset.kind = kind || ""; }
+
+  async function exportBackup() {
+    const keys = Object.keys(state.entries).sort();
+    if (!keys.length) return bstatus("아직 저장된 사진이 없어요.");
+    bstatus("백업 파일을 만드는 중…");
+    try {
+      const days = [];
+      for (const k of keys) {
+        const e = state.entries[k];
+        days.push({ date: k, title: e.title || "", place: e.place || "", lat: e.lat ?? null, lng: e.lng ?? null, updatedAt: e.updatedAt || 0, photo: await blobToDataUrl(e.blob) });
+      }
+      const file = new Blob([JSON.stringify({ app: "haru-hanjang", version: 1, exportedAt: new Date().toISOString(), days })], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file);
+      a.download = `haru-hanjang-backup-${key(new Date())}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      bstatus(`${days.length}장을 백업 파일로 저장했어요.`);
+    } catch (e) { bstatus("백업 파일을 만들지 못했어요. 다시 해 주세요.", "error"); }
+  }
+
+  async function importBackup(file) {
+    bstatus("백업을 불러오는 중…");
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.app !== "haru-hanjang" || !Array.isArray(data.days)) throw new Error("bad");
+      let n = 0;
+      for (const d of data.days) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || typeof d.photo !== "string" || !d.photo.startsWith("data:image/")) continue;
+        const rec = { date: d.date, title: String(d.title || "").slice(0, 60), blob: await dataUrlToBlob(d.photo), updatedAt: d.updatedAt || Date.now(),
+          place: String(d.place || "").slice(0, 40),
+          lat: Number.isFinite(d.lat) ? d.lat : null, lng: Number.isFinite(d.lng) ? d.lng : null };
+        await putRec(rec); setEntry(rec); n++;
+      }
+      renderAll();
+      bstatus(`${n}장을 불러왔어요. 같은 날짜의 기록은 백업 내용으로 바뀌었어요.`);
+    } catch (e) {
+      bstatus("이 파일은 하루 한 장 백업 파일이 아니에요. 백업 파일 저장으로 만든 .json 파일을 골라 주세요.", "error");
+    }
+  }
+
+  async function askPersist() {
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+    showUsage();
+  }
+  async function showUsage() {
+    try {
+      if (!navigator.storage || !navigator.storage.estimate) return;
+      const { usage } = await navigator.storage.estimate();
+      $("storageInfo").textContent = `사용 중 ${(usage / 1048576).toFixed(1)}MB`;
+    } catch (e) {}
+  }
+
+  function errText(e) {
+    if (e && e.name === "QuotaExceededError") return "저장 공간이 가득 찼어요. 백업한 뒤 오래된 사진을 지워 주세요.";
+    const c = e && e.code;
+    if (c === "too_large") return "사진이 너무 커요. 다른 사진을 골라 주세요.";
+    if (c === "quota_or_state" || c === "quota_exceeded") return "저장 공간이 가득 찼어요. 오래된 사진을 지운 뒤 다시 해 주세요.";
+    if (c === "rate_limited" || c === "resource_exhausted") return "잠깐 기다렸다가 다시 저장해 주세요.";
+    if (c === "not_granted" || c === "not_uploader") return "저장 권한이 없어요. 이 페이지의 편집자로 로그인해 주세요.";
+    return (e && e.message) || "저장하지 못했어요. 다시 해 주세요.";
+  }
+
+  /* ---------- Events ---------- */
+  $("tabMonth").onclick = () => setView("month");
+  $("tabDay").onclick = () => { clearPending(); status(""); setView("day"); };
+  $("mPrev").onclick = () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); renderCount(); renderMonth(); };
+  $("mNext").onclick = () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); renderCount(); renderMonth(); };
+  const shiftDay = (n) => { const d = new Date(state.day); d.setDate(d.getDate() + n); openDay(d); renderCount(); };
+  $("dPrev").onclick = () => shiftDay(-1);
+  $("dNext").onclick = () => shiftDay(1);
+  $("titleInput").addEventListener("input", updateSave);
+  $("titleInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("saveBtn").disabled) save(); });
+  $("fileInput").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (state.pendingUrl) URL.revokeObjectURL(state.pendingUrl);
+    state.pendingFile = f; state.pendingUrl = URL.createObjectURL(f);
+    status("새 사진을 골랐어요. 저장을 눌러야 기록돼요.");
+    renderDay();
+    readExifGps(f).then((g) => {
+      if (state.pendingFile !== f) return;
+      if (g) { state.pendingLoc = g; status("사진에 담긴 위치를 찾았어요. 저장을 눌러야 기록돼요."); }
+      else if (!effLoc()) status("사진에 위치 정보가 없어요. 현재 위치나 지도에서 골라 넣을 수 있어요.");
+      renderLoc(); updateSave();
+    });
+  });
+  $("saveBtn").onclick = save;
+  $("delBtn").onclick = () => { $("confirm").hidden = false; };
+  $("confirmNo").onclick = () => { $("confirm").hidden = true; };
+  $("confirmYes").onclick = remove;
+  $("exportBtn").onclick = exportBackup;
+  $("importInput").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) importBackup(f); e.target.value = ""; });
+
+  // Swipe left/right in day view
+  let sx = null;
+  $("photo").addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; }, { passive: true });
+  $("photo").addEventListener("touchend", (e) => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 60 && !state.pendingFile) shiftDay(dx < 0 ? 1 : -1);
+  });
+
+  setView(state.view);
+  renderCount();
+
+  $("placeInput").addEventListener("input", updateSave);
+  $("tabMove").onclick = () => { clearPending(); status(""); setView("move"); };
+  $("locClear").onclick = () => { state.pendingLoc = null; renderLoc(); updateSave(); };
+  $("locHere").onclick = () => {
+    if (!navigator.geolocation) return status("이 브라우저는 현재 위치를 지원하지 않아요.", "error");
+    status("현재 위치를 찾는 중…");
+    navigator.geolocation.getCurrentPosition((pos) => {
+      state.pendingLoc = { lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6) };
+      status("현재 위치를 넣었어요. 저장을 눌러야 기록돼요."); renderLoc(); updateSave();
+    }, (err) => {
+      status(err.code === 1 ? "위치 권한이 꺼져 있어요. 설정 > 개인정보 보호 > 위치 서비스에서 Safari를 허용하거나 지도에서 골라 주세요." : "현재 위치를 찾지 못했어요. 지도에서 골라 주세요.", "error");
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  };
+  $("locPick").onclick = () => {
+    if (!window.L) return status("지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.", "error");
+    const box = $("pickMap"); box.hidden = !box.hidden;
+    if (box.hidden) return;
+    if (!pickMap) {
+      pickMap = L.map(box, { zoomControl: true });
+      tiles(pickMap);
+      pickMap.on("click", (ev) => {
+        state.pendingLoc = { lat: +ev.latlng.lat.toFixed(6), lng: +ev.latlng.lng.toFixed(6) };
+        status("지도에서 위치를 골랐어요. 저장을 눌러야 기록돼요."); renderLoc(); updateSave();
+      });
+    }
+    setTimeout(() => {
+      pickMap.invalidateSize();
+      const l = effLoc() || lastKnownLoc();
+      pickMap.setView(l ? [l.lat, l.lng] : [37.5665, 126.978], l ? 14 : 11);
+      renderLoc();
+    }, 30);
+    status("지도를 눌러 위치를 고르세요.");
+  };
+  document.querySelectorAll("#periodSeg button").forEach((b) => b.onclick = () => {
+    state.movePeriod = +b.dataset.p;
+    document.querySelectorAll("#periodSeg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    renderMove();
+  });
+  $("pPrev").onclick = () => { const d = new Date(state.moveEnd); d.setDate(d.getDate() - state.movePeriod); state.moveEnd = d; renderMove(); };
+  $("pNext").onclick = () => { const d = new Date(state.moveEnd); d.setDate(d.getDate() + state.movePeriod); state.moveEnd = d; renderMove(); };
+
+  /* ---------- Location helpers ---------- */
+  function effLoc() {
+    if (state.pendingLoc !== undefined) return state.pendingLoc;
+    const e = state.entries[key(state.day)];
+    return e && e.lat != null ? { lat: e.lat, lng: e.lng } : null;
+  }
+  function lastKnownLoc() {
+    const ks = Object.keys(state.entries).filter((k) => state.entries[k].lat != null).sort();
+    const e = ks.length && state.entries[ks[ks.length - 1]];
+    return e ? { lat: e.lat, lng: e.lng } : null;
+  }
+  function renderLoc() {
+    const l = effLoc();
+    $("locText").textContent = l ? fmtLL(l.lat, l.lng) + (state.pendingLoc !== undefined ? " (저장 전)" : "") : "없음";
+    $("locClear").hidden = !l;
+    if (pickMap) {
+      if (pickMarker) { pickMarker.remove(); pickMarker = null; }
+      if (l) pickMarker = L.marker([l.lat, l.lng], { icon: L.divIcon({ className: "", html: '<div class="pin">●</div>', iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(pickMap);
+    }
+  }
+  function tiles(map) {
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+  }
+  function haversine(a, b) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  /* ---------- EXIF GPS (JPEG) ---------- */
+  async function readExifGps(file) {
+    try {
+      const buf = await file.slice(0, 256 * 1024).arrayBuffer();
+      const v = new DataView(buf);
+      if (v.getUint16(0) !== 0xFFD8) return null;
+      let off = 2;
+      while (off + 4 < v.byteLength) {
+        const marker = v.getUint16(off), len = v.getUint16(off + 2);
+        if (marker === 0xFFE1 && v.getUint32(off + 4) === 0x45786966) return parseTiff(v, off + 10);
+        if ((marker & 0xFF00) !== 0xFF00) break;
+        off += 2 + len;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function parseTiff(v, t) {
+    const le = v.getUint16(t) === 0x4949;
+    const u16 = (o) => v.getUint16(t + o, le), u32 = (o) => v.getUint32(t + o, le);
+    const ifd = (o) => { const n = u16(o), m = {}; for (let i = 0; i < n; i++) { const e = o + 2 + i * 12; m[u16(e)] = e; } return m; };
+    const ifd0 = ifd(u32(4));
+    if (!ifd0[0x8825]) return null;
+    const g = ifd(u32(ifd0[0x8825] + 8));
+    const rat3 = (e) => { if (!e) return null; const o = u32(e + 8); const r = (i) => u32(o + i * 8) / (u32(o + i * 8 + 4) || 1); return r(0) + r(1) / 60 + r(2) / 3600; };
+    const ref = (e) => e ? String.fromCharCode(v.getUint8(t + e + 8)) : "";
+    let lat = rat3(g[2]), lng = rat3(g[4]);
+    if (lat == null || lng == null || (lat === 0 && lng === 0)) return null;
+    if (ref(g[1]) === "S") lat = -lat;
+    if (ref(g[3]) === "W") lng = -lng;
+    return { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
+  }
+
+  /* ---------- ML: DBSCAN clustering ---------- */
+  // 밀도 기반 군집화. eps(km) 안에 minPts개 이상 모인 점들을 하나의 '자주 머문 곳'으로 묶는다.
+  function dbscan(points, eps, minPts) {
+    const n = points.length, labels = new Array(n).fill(undefined);
+    const D = points.map((a) => points.map((b) => haversine(a, b)));   // 거리 행렬
+    const neighbors = (i) => D[i].reduce((acc, d, j) => (d <= eps ? (acc.push(j), acc) : acc), []);
+    let c = -1;
+    for (let i = 0; i < n; i++) {
+      if (labels[i] !== undefined) continue;
+      const nb = neighbors(i);
+      if (nb.length < minPts) { labels[i] = -1; continue; }             // 노이즈(한 번 들른 곳)
+      labels[i] = ++c;
+      const queue = nb.filter((j) => j !== i);
+      while (queue.length) {
+        const j = queue.shift();
+        if (labels[j] === -1) labels[j] = c;                              // 경계점
+        if (labels[j] !== undefined) continue;
+        labels[j] = c;
+        const nb2 = neighbors(j);
+        if (nb2.length >= minPts) queue.push(...nb2);                    // 핵심점이면 확장
+      }
+    }
+    return labels;
+  }
+
+  /* ---------- Move view ---------- */
+  function periodRange() {
+    if (!state.movePeriod) return null;
+    const end = new Date(state.moveEnd), start = new Date(end);
+    start.setDate(end.getDate() - state.movePeriod + 1);
+    return [key(start), key(end), start, end];
+  }
+  function renderMove() {
+    const r = periodRange();
+    const md = (d) => `${d.getMonth() + 1}.${d.getDate()}`;
+    $("pTitle").innerHTML = r ? `${r[2].getFullYear()}. ${md(r[2])} – ${md(r[3])}<span class="sub">${state.movePeriod}일</span>` : `전체 기간<span class="sub">모든 기록</span>`;
+    $("pPrev").disabled = $("pNext").disabled = !r;
+    $("epsLabel").textContent = DBSCAN_EPS_KM; $("minLabel").textContent = DBSCAN_MIN_PTS;
+    const pts = Object.keys(state.entries).sort()
+      .filter((k) => (!r || (k >= r[0] && k <= r[1])) && state.entries[k].lat != null)
+      .map((k) => ({ date: k, ...state.entries[k] }));
+
+    let dist = 0, best = null; const steps = [];
+    for (let i = 1; i < pts.length; i++) {
+      const d = haversine(pts[i - 1], pts[i]); dist += d;
+      steps.push({ a: pts[i - 1], b: pts[i], d });
+      if (!best || d > best.d) best = steps[steps.length - 1];
+    }
+    const labels = dbscan(pts, DBSCAN_EPS_KM, DBSCAN_MIN_PTS);
+    const groups = {};
+    labels.forEach((l, i) => { if (l >= 0) (groups[l] = groups[l] || []).push(pts[i]); });
+    const clusters = Object.values(groups).sort((a, b) => b.length - a.length);
+
+    $("sPlaces").textContent = `${pts.length}일`;
+    $("sDist").textContent = fmtKm(dist);
+    $("sMax").textContent = best ? fmtKm(best.d) : "-";
+    $("sClusters").textContent = `${clusters.length}곳`;
+    const dd = (k) => `${+k.slice(5, 7)}.${+k.slice(8)}`;
+
+    const cl = $("clusterList"); cl.innerHTML = "";
+    if (!clusters.length) cl.innerHTML = "<li>아직 두 번 이상 들른 곳이 없어요.</li>";
+    clusters.forEach((g, i) => {
+      const names = [...new Set(g.map((p) => p.place).filter(Boolean))].slice(0, 3).join(", ");
+      const li = document.createElement("li");
+      li.textContent = `${String.fromCharCode(65 + i)} · ${g.length}일 ${names ? "· " + names : ""} `;
+      const s = document.createElement("span"); s.textContent = g.map((p) => dd(p.date)).join(" ");
+      li.appendChild(s); cl.appendChild(li);
+    });
+    const sl = $("stepList"); sl.innerHTML = "";
+    if (!steps.length) sl.innerHTML = pts.length ? "<li>위치를 남긴 날이 하루뿐이에요.</li>" : "<li>이 기간에는 위치를 남긴 날이 없어요. 일별 화면에서 위치를 넣어 주세요.</li>";
+    steps.forEach((s) => {
+      const li = document.createElement("li");
+      li.textContent = `${s.a.place || dd(s.a.date)} → ${s.b.place || dd(s.b.date)} `;
+      const sp = document.createElement("span"); sp.textContent = `${dd(s.a.date)}→${dd(s.b.date)} · ${fmtKm(s.d)}`;
+      li.appendChild(sp); sl.appendChild(li);
+    });
+
+    const box = $("moveMap");
+    if (!window.L) { box.classList.add("map-off"); box.textContent = "지도를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 열어 주세요."; return; }
+    if (!moveMap) { moveMap = L.map(box); tiles(moveMap); moveLayer = L.layerGroup().addTo(moveMap); }
+    setTimeout(() => {
+      moveMap.invalidateSize();
+      moveLayer.clearLayers();
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#2f4fc4";
+      clusters.forEach((g, i) => {
+        const c = { lat: g.reduce((s, p) => s + p.lat, 0) / g.length, lng: g.reduce((s, p) => s + p.lng, 0) / g.length };
+        const rad = Math.max(...g.map((p) => haversine(c, p))) * 1000 + 250;
+        L.circle([c.lat, c.lng], { radius: rad, color: accent, weight: 2, dashArray: "6 6", fillOpacity: .08 })
+          .bindTooltip(`자주 머문 곳 ${String.fromCharCode(65 + i)} · ${g.length}일`).addTo(moveLayer);
+      });
+      if (pts.length > 1) L.polyline(pts.map((p) => [p.lat, p.lng]), { color: accent, weight: 3, opacity: .7 }).addTo(moveLayer);
+      pts.forEach((p, i) => {
+        const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: "", html: `<div class="pin">${i + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+        const div = document.createElement("div");
+        const img = document.createElement("img"); img.src = p.url; img.alt = "";
+        const t = document.createElement("div"); t.textContent = `${dd(p.date)} ${p.title || ""}`;
+        div.append(img, t);
+        const go = document.createElement("a"); go.href = "#"; go.textContent = "이날 보기";
+        go.onclick = (ev) => { ev.preventDefault(); const [y, mo, d] = p.date.split("-").map(Number); openDay(new Date(y, mo - 1, d)); };
+        div.appendChild(go);
+        m.bindPopup(div).addTo(moveLayer);
+      });
+      if (pts.length) moveMap.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])).pad(0.25), { maxZoom: 15 });
+      else moveMap.setView([36.4, 127.8], 6);
+    }, 30);
+  }
+
+  /* ---------- Storage ---------- */
+  (async () => {
+    try {
+      state.store = await openStore();
+      const recs = await allRecs();
+      recs.forEach((r) => { if (r && r.blob) setEntry(r); });
+      renderAll();
+      showUsage();
+    } catch (e) {
+      notice((e && e.message) || "저장소를 열 수 없어요.", "error");
+    }
+  })();
+})();
+</script>
+</body>
+</html>
