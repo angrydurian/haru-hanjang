@@ -3,7 +3,7 @@
 매일 사진 한 장과 제목, 위치를 남기고 **월별·일별**로 돌아보는 사진 일기입니다.
 위치 기록을 **1주·2주·1달 단위**로 모아 이동 경로를 보여주고, 머신러닝 군집화 알고리즘(**DBSCAN**)으로 '자주 머문 곳'을 자동으로 찾습니다.
 
-- **배포 주소:** https://`<GitHub 아이디>`.github.io/haru-hanjang/
+- **배포 주소:** https://angrydurian.github.io/haru-hanjang/
 - **과목 / 학번 / 이름:** `<과목명>` / `<학번>` / `<이름>`
 - **제작 방식:** AI(Claude)와 대화하며 기획부터 코드 작성, 테스트까지 진행
 
@@ -114,7 +114,7 @@ python3 -m http.server 8000
 ### GitHub Pages 배포
 1. 이 폴더의 파일을 GitHub 저장소 `haru-hanjang`에 올립니다.
 2. 저장소의 **Settings → Pages → Build and deployment**에서 Source를 `Deploy from a branch`, Branch를 `main` / `(root)`로 정하고 저장합니다.
-3. 1~2분 뒤 `https://<GitHub 아이디>.github.io/haru-hanjang/` 에서 열립니다.
+3. 1~2분 뒤 `https://angrydurian.github.io/haru-hanjang/` 에서 열립니다.
 
 ### iPhone에서 쓰기
 1. Safari에서 배포 주소를 엽니다.
